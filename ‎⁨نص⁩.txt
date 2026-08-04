@@ -1,0 +1,44 @@
+ server . js
+const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, {
+    cors: { origin: "*" }
+});
+
+let players = {};
+
+io.on('connection', (socket) => {
+    console.log(`مستخدم متصل: ${socket.id}`);
+    
+    // تحديد رقم اللاعب (1 أو 2)
+    const numPlayers = Object.keys(players).length;
+    const playerNumber = numPlayers === 0 ? 1 : 2;
+
+    players[socket.id] = { id: socket.id, number: playerNumber, x: 0, z: 0, ry: 0 };
+    
+    socket.emit('initGame', { id: socket.id, number: playerNumber });
+
+    // استقبال تحركات اللاعب وبثها للخصم
+    socket.on('updateTransform', (data) => {
+        if (players[socket.id]) {
+            players[socket.id].x = data.x;
+            players[socket.id].z = data.z;
+            players[socket.id].ry = data.ry;
+            socket.broadcast.emit('playerMoved', data);
+        }
+    });
+
+    socket.on('disconnect', () => {
+        console.log(`مستخدم خرج: ${socket.id}`);
+        delete players[socket.id];
+    });
+});
+
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => {
+    console.log(`السيرفر شغال على البورت ${PORT}`);
+});
